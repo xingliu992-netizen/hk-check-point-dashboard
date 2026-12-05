@@ -93,12 +93,27 @@ function chart(series, colors, options) {
     svg.setAttribute('role','img');
     svg.setAttribute('aria-label',t('數值趨勢'));
     const values = series.flat().filter(value => value != null).map(Number);
-    if (!values.length) return svg;
+    if (!values.length) {
+        const empty = document.createElementNS(ns,'text');
+        empty.setAttribute('x',width / 2);
+        empty.setAttribute('y',height / 2);
+        empty.setAttribute('text-anchor','middle');
+        empty.setAttribute('font-size','12');
+        empty.setAttribute('fill','#8a9aa0');
+        empty.textContent = t('暫無資料。');
+        svg.append(empty);
+        return svg;
+    }
 
     const zeroBased = (options && options.zero) || Math.min(...values) <= 0;
-    const low = Math.min(...values);
+    let low = Math.min(...values);
     let high = Math.max(...values);
-    if (high === low) high = low + 1;
+    if (high === low) {
+        // A flat line still needs a readable band around it instead of a 0-width axis.
+        const pad = Math.abs(high) * 0.15 || 1;
+        low = Math.max(0, high - pad);
+        high = high + pad;
+    }
     const niceStep = (range, target) => {
         const raw = range / Math.max(target, 1);
         const magnitude = Math.pow(10, Math.floor(Math.log10(raw)));
@@ -106,7 +121,9 @@ function chart(series, colors, options) {
         const step = normal <= 1 ? 1 : normal <= 2 ? 2 : normal <= 2.5 ? 2.5 : normal <= 5 ? 5 : 10;
         return step * magnitude;
     };
-    const step = zeroBased ? niceStep(high, 4) : niceStep(high - low, 3);
+    const wholeNumbers = values.every(Number.isInteger);
+    let step = zeroBased ? niceStep(high, 4) : niceStep(high - low, 3);
+    if (wholeNumbers) step = Math.max(1, Math.round(step));
     let axisBottom = zeroBased ? 0 : Math.floor(low / step) * step;
     let axisTop = Math.ceil(high / step) * step;
     if (axisTop - axisBottom < step * 2) axisTop = axisBottom + step * 2;
@@ -118,7 +135,10 @@ function chart(series, colors, options) {
     const compact = value => {
         const size = Math.abs(value);
         if (size >= 1e6) return (value / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
-        if (size >= 1e4) return Math.round(value / 1e3) + 'k';
+        if (size >= 1e4) {
+            const thousands = value / 1e3;
+            return (Number.isInteger(thousands) ? thousands.toFixed(0) : thousands.toFixed(1)) + 'k';
+        }
         if (size >= 1e3) return (value / 1e3).toFixed(1).replace(/\.0$/, '') + 'k';
         return Number.isInteger(value) ? String(value) : value.toFixed(1);
     };
@@ -252,7 +272,7 @@ function chart(series, colors, options) {
             dot.setAttribute('fill',color);
             svg.append(dot);
             const label = document.createElementNS(ns,'text');
-            label.setAttribute('x',peak.x);
+            label.setAttribute('x',Math.min(Math.max(peak.x,padLeft + 30),width - padRight - 30));
             label.setAttribute('y',Math.max(16,peak.y - 12));
             label.setAttribute('text-anchor','middle');
             label.setAttribute('font-size','11.5');
